@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { delay, http, HttpResponse } from 'msw';
 import App from '../App';
 import { server } from '../setupTests';
-import { canSubmitRejection } from './CandidatesPage';
+import { canSubmitRejection, sortCandidates } from './CandidatesPage';
 
 afterEach(() => { cleanup(); window.history.replaceState({}, '', '/match/sd/SD-2048/candidates'); });
 function renderMatch(state = '') {
@@ -20,6 +20,7 @@ describe('匹配推荐面板', () => {
     expect(screen.getAllByRole('button', { name: /工业数据平台经验|有制造业交付案例|明确表达合作意愿|交付区域相邻/ })).toHaveLength(4);
     expect(screen.getByText('北辰工业互联')).toBeInTheDocument();
     expect(canSubmitRejection('', '')).toBe(false);
+    expect(sortCandidates([{ id: 'low', score: 42 }, { id: 'high', score: 91 }]).map((item) => item.id)).toEqual(['high', 'low']);
   });
 
   it('未选不合适原因时禁用提交，选择原因后才可提交', async () => {

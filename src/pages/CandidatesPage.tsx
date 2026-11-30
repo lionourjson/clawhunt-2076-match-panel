@@ -28,6 +28,10 @@ export const FALLBACK: MatchData = {
   ],
 };
 
+export function sortCandidates<T extends { score: number }>(items: T[]) {
+  return [...items].sort((left, right) => right.score - left.score);
+}
+
 export function canSubmitRejection(reason: string, note: string) {
   return reason.trim().length > 0 && (reason !== '其他' || note.trim().length > 0);
 }
@@ -60,7 +64,7 @@ export default function CandidatesPage() {
     return () => { alive = false; };
   }, [id, forcedEmpty, initialLoading]);
 
-  const candidates = useMemo(() => data.candidates.filter((c) => !removed.includes(c.id) && (filter === '全部分档' || c.category.endsWith(filter))), [data.candidates, filter, removed]);
+  const candidates = useMemo(() => sortCandidates(data.candidates).filter((c) => !removed.includes(c.id) && (filter === '全部分档' || c.category.endsWith(filter))), [data.candidates, filter, removed]);
   const sendAction = async (candidateId: string, action: string, extra: Record<string, string> = {}) => {
     if (pendingIds.includes(candidateId)) return false;
     setPendingIds((items) => [...items, candidateId]);
