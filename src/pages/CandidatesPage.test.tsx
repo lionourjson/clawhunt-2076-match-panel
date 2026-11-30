@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { delay, http, HttpResponse } from 'msw';
 import App from '../App';
+import { server } from '../setupTests';
 import { canSubmitRejection } from './CandidatesPage';
 
 afterEach(() => { cleanup(); window.history.replaceState({}, '', '/match/sd/SD-2048/candidates'); });
@@ -39,11 +41,21 @@ describe('匹配推荐面板', () => {
     expect(screen.getByRole('button', { name: '确认不合适' })).toBeEnabled();
   });
 
-  it('采纳成功后候选从待复核列表移除', async () => {
+  it('采纳请求期间禁用重复操作，成功后候选从待复核列表移除', async () => {
+    let actionCalls = 0;
+    server.use(http.post('*/api/matches/:id/actions', async () => {
+      actionCalls += 1;
+      await delay(80);
+      return HttpResponse.json({ code: 0, data: { accepted: true } });
+    }));
     renderMatch();
     await screen.findByText('澄海智造科技');
-    fireEvent.click(screen.getAllByRole('button', { name: '✓ 采纳并跟进' })[0]);
+    const accept = screen.getAllByRole('button', { name: '✓ 采纳并跟进' })[0];
+    fireEvent.click(accept);
+    expect(accept).toBeDisabled();
+    fireEvent.click(accept);
     await waitFor(() => expect(screen.queryByText('澄海智造科技')).not.toBeInTheDocument());
+    expect(actionCalls).toBe(1);
     expect(screen.getByText('北辰工业互联')).toBeInTheDocument();
   });
 

@@ -46,6 +46,7 @@ export default function CandidatesPage() {
   const [note, setNote] = useState('');
   const [notice, setNotice] = useState('');
   const [removed, setRemoved] = useState<string[]>([]);
+  const [pendingIds, setPendingIds] = useState<string[]>([]);
 
   useEffect(() => {
     let alive = true;
@@ -61,16 +62,23 @@ export default function CandidatesPage() {
 
   const candidates = useMemo(() => data.candidates.filter((c) => !removed.includes(c.id) && (filter === '全部分档' || c.category.endsWith(filter))), [data.candidates, filter, removed]);
   const sendAction = async (candidateId: string, action: string, extra: Record<string, string> = {}) => {
-    const response = await fetch(`/api/matches/${id}/actions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ candidateId, action, ...extra }) });
-    if (!response.ok) throw new Error('操作暂时无法完成');
+    if (pendingIds.includes(candidateId)) return false;
+    setPendingIds((items) => [...items, candidateId]);
+    try {
+      const response = await fetch(`/api/matches/${id}/actions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ candidateId, action, ...extra }) });
+      if (!response.ok) throw new Error('操作暂时无法完成');
+      return true;
+    } finally {
+      setPendingIds((items) => items.filter((item) => item !== candidateId));
+    }
   };
   const accept = async (candidate: Candidate) => {
-    try { await sendAction(candidate.id, 'accept'); setRemoved((items) => [...items, candidate.id]); setNotice(`${candidate.name} 已采纳并加入待跟进`); }
+    try { if (!await sendAction(candidate.id, 'accept')) return; setRemoved((items) => [...items, candidate.id]); setNotice(`${candidate.name} 已采纳并加入待跟进`); }
     catch { setNotice('采纳失败，请稍后重试'); }
   };
   const submitRejection = async () => {
     if (!canSubmitRejection(reason, note) || !rejecting) return;
-    try { await sendAction(rejecting, 'reject', { reason, note }); setRemoved((items) => [...items, rejecting]); setRejecting(null); setNotice('已记录不合适原因'); setReason(''); setNote(''); }
+    try { if (!await sendAction(rejecting, 'reject', { reason, note })) return; setRemoved((items) => [...items, rejecting]); setRejecting(null); setNotice('已记录不合适原因'); setReason(''); setNote(''); }
     catch { setNotice('提交失败，请稍后重试'); }
   };
   const rerun = () => { setLoading(true); setNotice('匹配任务已重新启动'); window.setTimeout(() => setLoading(false), 1800); };
@@ -96,9 +104,9 @@ export default function CandidatesPage() {
           </div>)}</div>}
         </div>;
       })}</div>
-      <footer className="card-actions"><button className="text-btn" onClick={async () => { try { await sendAction(candidate.id, 'later'); setNotice('已加入稍后处理'); } catch { setNotice('操作失败，请稍后重试'); } }}>稍后</button><button className="reject-btn" onClick={() => setRejecting(candidate.id)}>不合适</button><button className="primary-btn" onClick={() => accept(candidate)}>✓ 采纳并跟进</button></footer>
+      <footer className="card-actions"><button className="text-btn" disabled={pendingIds.includes(candidate.id)} onClick={async () => { try { if (await sendAction(candidate.id, 'later')) setNotice('已加入稍后处理'); } catch { setNotice('操作失败，请稍后重试'); } }}>稍后</button><button className="reject-btn" disabled={pendingIds.includes(candidate.id)} onClick={() => setRejecting(candidate.id)}>不合适</button><button className="primary-btn" disabled={pendingIds.includes(candidate.id)} onClick={() => accept(candidate)}>✓ 采纳并跟进</button></footer>
     </article>)}</section>}
     <div className="privacy-note">匹配建议仅供业务参考 · 所有推荐需经人工确认</div>
-    {rejecting && <div className="modal-backdrop" role="presentation"><section className="reject-modal" role="dialog" aria-modal="true" aria-labelledby="reject-title"><button className="modal-close" aria-label="关闭" onClick={() => setRejecting(null)}>×</button><div className="modal-symbol">!</div><h2 id="reject-title">标记为不合适</h2><p>请选择原因，帮助完善后续推荐</p><label className="form-label">不合适原因 <span>*</span><select aria-label="不合适原因" value={reason} onChange={(e) => setReason(e.target.value)}><option value="">请选择原因</option><option>能力不匹配</option><option>暂时无合作意愿</option><option>区域不符合</option><option>其他</option></select></label>{reason === '其他' && <label className="form-label">补充说明 <span>*</span><textarea aria-label="补充说明" value={note} onChange={(e) => setNote(e.target.value)} placeholder="请填写具体说明"/> </label>}<div className="modal-actions"><button className="outline-btn" onClick={() => setRejecting(null)}>取消</button><button className="danger-btn" disabled={!canSubmitRejection(reason, note)} onClick={submitRejection}>确认不合适</button></div></section></div>}
+    {rejecting && <div className="modal-backdrop" role="presentation"><section className="reject-modal" role="dialog" aria-modal="true" aria-labelledby="reject-title"><button className="modal-close" aria-label="关闭" onClick={() => setRejecting(null)}>×</button><div className="modal-symbol">!</div><h2 id="reject-title">标记为不合适</h2><p>请选择原因，帮助完善后续推荐</p><label className="form-label">不合适原因 <span>*</span><select aria-label="不合适原因" value={reason} onChange={(e) => setReason(e.target.value)}><option value="">请选择原因</option><option>能力不匹配</option><option>暂时无合作意愿</option><option>区域不符合</option><option>其他</option></select></label>{reason === '其他' && <label className="form-label">补充说明 <span>*</span><textarea aria-label="补充说明" value={note} onChange={(e) => setNote(e.target.value)} placeholder="请填写具体说明"/> </label>}<div className="modal-actions"><button className="outline-btn" onClick={() => setRejecting(null)}>取消</button><button className="danger-btn" disabled={!canSubmitRejection(reason, note) || pendingIds.includes(rejecting)} onClick={submitRejection}>确认不合适</button></div></section></div>}
   </main>;
 }
